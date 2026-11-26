@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>合规品管理 - 全链路原型</title>
+  <link rel="stylesheet" href="../import/prototype-annotate.css" />
   <style>
     :root{
       --bg:#f0f2f5;--panel:#fff;--line:#e8ebf0;--text:#1f2733;--sub:#5b6577;
@@ -154,11 +155,21 @@
       display:flex;align-items:center;justify-content:flex-start;gap:8px;
       margin:0 0 8px;padding:0;
     }
-    .policy-toolbar .btn.pri{
+    .policy-toolbar .btn{
       height:32px;padding:0 15px;border-radius:6px;font-size:13px;line-height:30px;
+    }
+    .policy-toolbar .btn.pri{
       background:#1677ff;border-color:#1677ff;
     }
     .policy-toolbar .btn.pri:hover{background:#4096ff;border-color:#4096ff}
+    .policy-import-summary{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px}
+    .policy-import-summary span{
+      background:#fafafa;border:1px solid #f0f0f0;border-radius:6px;padding:4px 10px;font-size:12px;color:rgba(0,0,0,.75);
+    }
+    .policy-import-fail{width:100%;border-collapse:collapse;font-size:12px}
+    .policy-import-fail th,.policy-import-fail td{border:1px solid #f0f0f0;padding:6px 8px;text-align:left;vertical-align:top}
+    .policy-import-fail th{background:#fafafa;white-space:nowrap}
+    .policy-import-fail-wrap{max-height:240px;overflow:auto}
     .policy-table-wrap{border:1px solid #f0f0f0;border-radius:0;overflow:auto;background:#fff}
     .policy-table-wrap table{min-width:1080px;margin:0}
     .policy-table-wrap th{
@@ -365,7 +376,7 @@
     .pd-table-wrap .url-cell input{max-width:100%}
     .pd-table-wrap .pd-content-cell{min-width:160px;max-width:240px;vertical-align:top;background:#fafcff}
     .pd-table-wrap .pd-content-cell .textarea{font-size:12px;min-height:60px;padding:6px}
-    .pd-table-wrap .pd-content-read{font-size:12px;line-height:1.5;white-space:normal;max-height:80px;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical}
+    .pd-table-wrap .pd-content-read{font-size:12px;line-height:1.5;white-space:pre-wrap;max-height:80px;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical}
     .pd-table-wrap .pd-group-tag{display:inline-block;font-size:11px;color:var(--sub);margin-top:4px}
     .cert-ms{position:relative;min-width:132px}
     .cert-ms-btn{width:100%;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;height:32px}
@@ -2426,6 +2437,7 @@
 
             <div class="policy-toolbar">
               <button type="button" class="btn pri" id="openPolicyAddBtn">新建政策</button>
+              <button type="button" class="btn" id="openPolicyImportBtn">导入</button>
             </div>
 
             <div class="policy-table-wrap">
@@ -2570,6 +2582,33 @@
           <button type="button" class="btn" id="cancelPolicyAddBtn">取 消</button>
           <button type="button" class="btn pri" id="submitPolicyBtn">确 定</button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 导入政策 · 弹窗（背景仍为政策管理列表） -->
+  <div class="modal-mask overlay" id="policyImportModal" aria-hidden="true">
+    <div class="modal-box modal" role="dialog" aria-labelledby="policyImportTitle" style="width:min(860px,96vw)">
+      <div class="modal-hd">
+        <span id="policyImportTitle">导入政策</span>
+        <button type="button" class="modal-x" id="closePolicyImportModal" aria-label="关闭">×</button>
+      </div>
+      <div class="modal-bd">
+        <p class="hint" style="margin:0 0 12px">按「合规分类 + 站点」匹配。已存在则覆盖政策内容、采集链接、所需认证、TIC验证，不改启用状态和学习状态；不存在则新增，默认启用、未学习。失败行不入库。</p>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px">
+          <button type="button" class="btn" id="policyImportTplBtn">下载模板</button>
+          <button type="button" class="btn pri" id="policyImportPickBtn">选择文件</button>
+          <input type="file" id="policyImportFile" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden />
+          <span class="hint" id="policyImportFileName" style="margin:0">未选择文件</span>
+        </div>
+        <div id="policyImportPreview" hidden>
+          <div class="policy-import-summary" id="policyImportSummary"></div>
+          <div class="policy-import-fail-wrap" id="policyImportFailWrap"></div>
+        </div>
+      </div>
+      <div class="modal-ft">
+        <button type="button" class="btn" id="cancelPolicyImportBtn">取 消</button>
+        <button type="button" class="btn pri" id="confirmPolicyImportBtn" disabled>确认导入</button>
       </div>
     </div>
   </div>
@@ -3225,6 +3264,7 @@
     </div>
   </div>
 
+  <script src="xlsx.full.min.js"></script>
   <script>
     const routeMeta = {
       'detect-submit': { title: '合规性提交检测', sub: 'detect' },
@@ -7108,6 +7148,292 @@
     }
 
     document.getElementById('openPolicyAddBtn')?.addEventListener('click', () => openPolicyAddModal());
+
+    const POLICY_IMPORT_HEADERS = ['合规分类', '站点', '政策内容', '采集链接', '所需认证', 'TIC验证'];
+    let policyImportPlan = [];
+    function policyImportLogOld(v){
+      const s = String(v ?? '').replace(/\s+/g, ' ').trim();
+      if (!s) return '';
+      return s.length > 50 ? s.slice(0, 50) + '…' : s;
+    }
+    function policyImportLogNew(v){
+      const s = String(v ?? '').replace(/\s+/g, ' ').trim();
+      if (!s) return '—';
+      return s.length > 50 ? s.slice(0, 50) + '…' : s;
+    }
+    function policyImportCertText(certs){
+      const list = normalizeCerts(certs);
+      return list.length ? list.join('、') : '';
+    }
+    function findPolicyByCategorySite(category, site){
+      return POLICY_STORE.find(p => p.category === category && p.site === site) || null;
+    }
+    function resetPolicyImportModal(){
+      policyImportPlan = [];
+      const file = document.getElementById('policyImportFile');
+      if (file) file.value = '';
+      const name = document.getElementById('policyImportFileName');
+      if (name) name.textContent = '未选择文件';
+      const preview = document.getElementById('policyImportPreview');
+      if (preview) preview.hidden = true;
+      const summary = document.getElementById('policyImportSummary');
+      if (summary) summary.innerHTML = '';
+      const failWrap = document.getElementById('policyImportFailWrap');
+      if (failWrap) failWrap.innerHTML = '';
+      const ok = document.getElementById('confirmPolicyImportBtn');
+      if (ok) ok.disabled = true;
+    }
+    function openPolicyImportModal(){
+      resetPolicyImportModal();
+      const mask = document.getElementById('policyImportModal');
+      if (!mask) return;
+      mask.classList.add('show');
+      mask.setAttribute('aria-hidden', 'false');
+    }
+    function closePolicyImportModal(){
+      const mask = document.getElementById('policyImportModal');
+      if (!mask) return;
+      mask.classList.remove('show');
+      mask.setAttribute('aria-hidden', 'true');
+      resetPolicyImportModal();
+    }
+    function downloadPolicyImportTemplate(){
+      if (!window.XLSX) { showToast('Excel 组件未加载'); return; }
+      const wb = XLSX.utils.book_new();
+      const ws = XLSX.utils.aoa_to_sheet([POLICY_IMPORT_HEADERS]);
+      ws['!cols'] = [{ wch: 24 }, { wch: 12 }, { wch: 40 }, { wch: 36 }, { wch: 24 }, { wch: 10 }];
+      XLSX.utils.book_append_sheet(wb, ws, '导入模板');
+      XLSX.writeFile(wb, '合规政策导入模板.xlsx');
+    }
+    function classifyPolicyImportRow(row){
+      const existed = findPolicyByCategorySite(row.category, row.site);
+      if (!existed) return 'add';
+      const same = (existed.content || '').trim() === row.content
+        && (existed.crawlUrl || '').trim() === row.crawlUrl
+        && policyImportCertText(existed.certs) === policyImportCertText(row.certs)
+        && (existed.ticVerify || '') === row.ticVerify;
+      return same ? 'same' : 'cover';
+    }
+    function renderPolicyImportPreview(fileError){
+      const preview = document.getElementById('policyImportPreview');
+      const summary = document.getElementById('policyImportSummary');
+      const failWrap = document.getElementById('policyImportFailWrap');
+      const ok = document.getElementById('confirmPolicyImportBtn');
+      if (preview) preview.hidden = false;
+      if (fileError) {
+        if (summary) summary.innerHTML = `<span style="color:var(--danger)">${fileError.replace(/</g, '&lt;')}</span>`;
+        if (failWrap) failWrap.innerHTML = '';
+        if (ok) ok.disabled = true;
+        return;
+      }
+      const adds = policyImportPlan.filter(r => r.kind === 'add').length;
+      const covers = policyImportPlan.filter(r => r.kind === 'cover').length;
+      const sames = policyImportPlan.filter(r => r.kind === 'same').length;
+      const fails = policyImportPlan.filter(r => r.kind === 'fail');
+      if (summary) {
+        summary.innerHTML = [
+          `总行数 ${policyImportPlan.length}`,
+          `将新增 ${adds}`,
+          `将覆盖 ${covers}`,
+          `无变更 ${sames}`,
+          `失败 ${fails.length}`
+        ].map(t => `<span>${t}</span>`).join('');
+      }
+      if (failWrap) {
+        failWrap.innerHTML = fails.length
+          ? `<table class="policy-import-fail"><thead><tr><th>行号</th><th>合规分类</th><th>站点</th><th>原因</th></tr></thead><tbody>${
+            fails.map(r => `<tr><td>${r.line}</td><td>${(r.category || '—').replace(/</g, '&lt;')}</td><td>${(r.site || '—').replace(/</g, '&lt;')}</td><td>${r.reason.replace(/</g, '&lt;')}</td></tr>`).join('')
+          }</tbody></table>`
+          : '';
+      }
+      if (ok) ok.disabled = adds + covers === 0;
+    }
+    function parsePolicyImportSheet(rows){
+      if (!rows.length) return { error: '文件没有表头' };
+      const header = (rows[0] || []).map(c => String(c ?? '').trim());
+      const index = {};
+      POLICY_IMPORT_HEADERS.forEach(name => {
+        const at = header.indexOf(name);
+        if (at >= 0) index[name] = at;
+      });
+      const missing = POLICY_IMPORT_HEADERS.filter(name => index[name] == null);
+      if (missing.length) return { error: `缺少列：${missing.join('、')}` };
+      const cell = (line, name) => String(line[index[name]] ?? '').trim();
+      const parsed = [];
+      for (let i = 1; i < rows.length; i++) {
+        const line = rows[i] || [];
+        const category = cell(line, '合规分类');
+        const site = cell(line, '站点');
+        const content = cell(line, '政策内容');
+        const crawlUrl = cell(line, '采集链接');
+        const certRaw = cell(line, '所需认证');
+        let tic = cell(line, 'TIC验证');
+        if (!category && !site && !content && !crawlUrl && !certRaw && !tic) continue;
+        const item = {
+          line: i + 1,
+          category,
+          site,
+          content,
+          crawlUrl,
+          certs: normalizeCerts(certRaw),
+          ticVerify: tic,
+          kind: 'fail',
+          reason: ''
+        };
+        if (!category || !site || !content || !crawlUrl) item.reason = '必填为空';
+        else if (category.length > 40) item.reason = '分类名超长';
+        else if (!amazonSiteList().includes(site)) item.reason = '站点无法识别';
+        else if (!/^https?:\/\//i.test(crawlUrl)) item.reason = '采集链接不合法';
+        else if (tic && tic !== '是' && tic !== '否') item.reason = 'TIC验证无法识别';
+        else {
+          if (!tic) item.ticVerify = '否';
+          item.kind = 'pending';
+        }
+        parsed.push(item);
+      }
+      if (parsed.length > 2000) return { error: '超过 2000 条数据行，请拆分后导入' };
+      const dup = new Map();
+      parsed.forEach(r => {
+        if (r.kind === 'fail') return;
+        const key = `${r.category}\0${r.site}`;
+        dup.set(key, (dup.get(key) || 0) + 1);
+      });
+      parsed.forEach(r => {
+        if (r.kind === 'fail') return;
+        if ((dup.get(`${r.category}\0${r.site}`) || 0) > 1) {
+          r.kind = 'fail';
+          r.reason = '文件内分类+站点重复';
+          return;
+        }
+        r.kind = classifyPolicyImportRow(r);
+      });
+      return { rows: parsed };
+    }
+    function readPolicyImportFile(file){
+      if (!file) return;
+      const nameEl = document.getElementById('policyImportFileName');
+      if (nameEl) nameEl.textContent = file.name;
+      if (!/\.xlsx$/i.test(file.name)) {
+        policyImportPlan = [];
+        renderPolicyImportPreview('请上传 xlsx');
+        return;
+      }
+      if (!window.XLSX) {
+        policyImportPlan = [];
+        renderPolicyImportPreview('Excel 组件未加载');
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const wb = XLSX.read(reader.result, { type: 'array' });
+          const sheet = wb.Sheets[wb.SheetNames[0]];
+          const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, raw: false, defval: '' });
+          const result = parsePolicyImportSheet(rows);
+          if (result.error) {
+            policyImportPlan = [];
+            renderPolicyImportPreview(result.error);
+            return;
+          }
+          policyImportPlan = result.rows;
+          renderPolicyImportPreview('');
+        } catch (err) {
+          policyImportPlan = [];
+          renderPolicyImportPreview('文件无法读取');
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    }
+    function commitPolicyImport(){
+      const todo = policyImportPlan.filter(r => r.kind === 'add' || r.kind === 'cover');
+      if (!todo.length) return;
+      const adds = [];
+      const covers = [];
+      const ts = Date.now();
+      todo.forEach((item, i) => {
+        const category = ensureComplianceCategory(item.category, { toastOnCreate: false });
+        if (!category) return;
+        const existed = findPolicyByCategorySite(category, item.site);
+        if (!existed) {
+          const tsStr = nowPolicyTime();
+          const row = {
+            id: 'policy_imp_' + ts + '_' + i,
+            category,
+            platform: '亚马逊',
+            site: item.site,
+            status: '启用',
+            learned: false,
+            createdAt: tsStr,
+            updatedAt: tsStr,
+            crawlUrl: item.crawlUrl,
+            certs: item.certs.slice(),
+            content: item.content,
+            ticVerify: item.ticVerify,
+            standard: '—',
+            tic: '待接入'
+          };
+          POLICY_STORE.unshift(row);
+          const certText = policyImportCertText(row.certs) || '—';
+          pushPolicyLog(row, [
+            `分类由【】修改为${category}`,
+            `站点由【】修改为${row.site}`,
+            `政策内容由【】修改为${policyImportLogNew(row.content)}`,
+            `采集链接由【】修改为${policyImportLogNew(row.crawlUrl)}`,
+            `所需认证由【】修改为${certText}`,
+            `TIC验证由【】修改为${row.ticVerify}`,
+            '状态由【】修改为启用'
+          ].join('；'), '当前用户');
+          adds.push(row);
+          return;
+        }
+        const parts = [];
+        if ((existed.content || '').trim() !== item.content) {
+          parts.push(`政策内容由【${policyImportLogOld(existed.content)}】修改为${policyImportLogNew(item.content)}`);
+          existed.content = item.content;
+        }
+        if ((existed.crawlUrl || '').trim() !== item.crawlUrl) {
+          parts.push(`采集链接由【${policyImportLogOld(existed.crawlUrl)}】修改为${policyImportLogNew(item.crawlUrl)}`);
+          existed.crawlUrl = item.crawlUrl;
+        }
+        if (policyImportCertText(existed.certs) !== policyImportCertText(item.certs)) {
+          parts.push(`所需认证由【${policyImportLogOld(policyImportCertText(existed.certs))}】修改为${policyImportLogNew(policyImportCertText(item.certs))}`);
+          existed.certs = item.certs.slice();
+        }
+        if ((existed.ticVerify || '') !== item.ticVerify) {
+          parts.push(`TIC验证由【${policyImportLogOld(existed.ticVerify)}】修改为${policyImportLogNew(item.ticVerify)}`);
+          existed.ticVerify = item.ticVerify;
+        }
+        if (!parts.length) return;
+        touchPolicyRow(existed);
+        pushPolicyLog(existed, parts.join('；'), '当前用户');
+        covers.push(existed);
+      });
+      const sameN = policyImportPlan.filter(r => r.kind === 'same').length;
+      const failN = policyImportPlan.filter(r => r.kind === 'fail').length;
+      renderPolicyTable();
+      refreshRescanPolicySelect();
+      if (policyModalCategory) {
+        renderPolicyDetailGrid(policyModalCategory);
+        refreshPolicyDetailChrome(policyModalCategory);
+      }
+      closePolicyImportModal();
+      showToast(`新增 ${adds.length}、覆盖 ${covers.length}、无变更 ${sameN}、失败 ${failN}`);
+    }
+    document.getElementById('openPolicyImportBtn')?.addEventListener('click', () => openPolicyImportModal());
+    document.getElementById('closePolicyImportModal')?.addEventListener('click', () => closePolicyImportModal());
+    document.getElementById('cancelPolicyImportBtn')?.addEventListener('click', () => closePolicyImportModal());
+    document.getElementById('policyImportModal')?.addEventListener('click', e => {
+      if (e.target.id === 'policyImportModal') closePolicyImportModal();
+    });
+    document.getElementById('policyImportTplBtn')?.addEventListener('click', () => downloadPolicyImportTemplate());
+    document.getElementById('policyImportPickBtn')?.addEventListener('click', () => {
+      document.getElementById('policyImportFile')?.click();
+    });
+    document.getElementById('policyImportFile')?.addEventListener('change', e => {
+      const file = e.target.files && e.target.files[0];
+      readPolicyImportFile(file);
+    });
+    document.getElementById('confirmPolicyImportBtn')?.addEventListener('click', () => commitPolicyImport());
     document.getElementById('closePolicyAddModal')?.addEventListener('click', () => closePolicyAddModal());
     document.getElementById('cancelPolicyAddBtn')?.addEventListener('click', () => closePolicyAddModal());
     document.getElementById('policyAddModal')?.addEventListener('click', e => {
@@ -8252,6 +8578,23 @@
       hidePolicySiteHover();
     });
     document.getElementById('policySiteHoverTip')?.addEventListener('mouseleave', hidePolicySiteHover);
+  </script>
+  <script src="../import/prototype-annotate.js"></script>
+  <script>
+  PrototypeAnnotate.init({
+    storageKey: 'hegui-quanlianlu-annotations',
+    exportTitle: '合规品管理 - 全链路原型',
+    exportFilename: '合规品管理-全链路原型-原型标注.md',
+    scopeLabels: { page: '页面', policyImportModal: '导入政策' },
+    toast: (msg) => {
+      const t = document.getElementById('toast');
+      if (!t) return;
+      t.className = 'toast';
+      t.textContent = msg;
+      t.classList.add('show');
+      setTimeout(() => t.classList.remove('show'), 2800);
+    }
+  });
   </script>
 </body>
 </html>
