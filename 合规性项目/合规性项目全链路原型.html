@@ -2594,7 +2594,7 @@
         <button type="button" class="modal-x" id="closePolicyImportModal" aria-label="关闭">×</button>
       </div>
       <div class="modal-bd">
-        <p class="hint" style="margin:0 0 12px">按「合规分类 + 站点」匹配。已存在则覆盖政策内容、采集链接、所需认证、TIC验证，不改启用状态和学习状态；不存在则新增，默认启用、未学习。失败行不入库。</p>
+        <p class="hint" style="margin:0 0 12px">按「合规分类 + 站点」匹配。已存在则覆盖政策内容、采集链接、所需认证、TIC验证，不改启用状态和学习状态；不存在则新增，默认启用、已学习。失败行不入库。</p>
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px">
           <button type="button" class="btn" id="policyImportTplBtn">下载模板</button>
           <button type="button" class="btn pri" id="policyImportPickBtn">选择文件</button>
@@ -7362,7 +7362,7 @@
             platform: '亚马逊',
             site: item.site,
             status: '启用',
-            learned: false,
+            learned: true,
             createdAt: tsStr,
             updatedAt: tsStr,
             crawlUrl: item.crawlUrl,
@@ -7381,7 +7381,8 @@
             `采集链接由【】修改为${policyImportLogNew(row.crawlUrl)}`,
             `所需认证由【】修改为${certText}`,
             `TIC验证由【】修改为${row.ticVerify}`,
-            '状态由【】修改为启用'
+            '状态由【】修改为启用',
+            '模型是否学习由【】修改为已学习'
           ].join('；'), '当前用户');
           adds.push(row);
           return;
