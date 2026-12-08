@@ -7985,7 +7985,7 @@
       title.textContent = `操作日志 — 亚马逊：${p.site}`;
       const siteLogs = POLICY_LOGS[policyLogKey(p)] || [];
       const catLogs = CATEGORY_PLATFORM_LOGS[p.category] || [];
-      const logs = [...siteLogs, ...catLogs];
+      const logs = [...siteLogs, ...catLogs].sort((a, b) => String(b.time || '').localeCompare(String(a.time || '')));
       const esc = s => (s||'').replace(/</g,'&lt;');
       tbody.innerHTML = logs.length
         ? logs.map(l => {
