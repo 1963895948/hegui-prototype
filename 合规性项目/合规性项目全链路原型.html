@@ -2646,6 +2646,23 @@
     </div>
   </div>
 
+  <div class="modal-mask above" id="categoryPlatformConfirmModal" aria-hidden="true">
+    <div class="modal-box sm" role="dialog" aria-labelledby="categoryPlatformConfirmTitle">
+      <div class="modal-hd">
+        <span id="categoryPlatformConfirmTitle">确认保存合规平台站点</span>
+        <button type="button" class="modal-x" id="closeCategoryPlatformConfirm" aria-label="关闭">×</button>
+      </div>
+      <div class="modal-bd">
+        <p style="margin:0 0 10px;font-size:13px;line-height:1.7" id="categoryPlatformConfirmLead">确认将以下平台站点写入该合规分类？此配置与政策站点无关。</p>
+        <div id="categoryPlatformConfirmList" style="max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:8px;background:#f8fafd;padding:10px 12px;font-size:12px;line-height:1.8;color:var(--sub)"></div>
+      </div>
+      <div class="modal-ft">
+        <button type="button" class="btn" id="cancelCategoryPlatformConfirm">取消</button>
+        <button type="button" class="btn pri" id="confirmCategoryPlatformConfirm">确认保存</button>
+      </div>
+    </div>
+  </div>
+
   <!-- 创建回扫 · 选择 Amazon 类目 -->
   <div class="modal-mask" id="rescanCategoryModal" aria-hidden="true">
     <div class="modal-box" role="dialog" aria-labelledby="rescanCategoryModalTitle" style="width:min(860px,96vw)">
@@ -3924,6 +3941,7 @@
       '不明磁性': new Set(['亚马逊|美国'])
     };
     let categoryPlatformEditCat = '';
+    let pendingCategoryPlatformSites = null;
     function getCategoryPlatformKeys(category){
       if (!category) return new Set();
       if (!CATEGORY_PLATFORM_SITES[category]) CATEGORY_PLATFORM_SITES[category] = new Set();
@@ -4750,6 +4768,29 @@
     document.getElementById('openAuditSiteModal')?.addEventListener('click', () => openPlatformModal('audit'));
     document.getElementById('closePlatformModal')?.addEventListener('click', closePlatformModal);
     document.getElementById('cancelPlatformModal')?.addEventListener('click', closePlatformModal);
+    function openCategoryPlatformConfirm(){
+      pendingCategoryPlatformSites = new Set(draftSites);
+      const cat = categoryPlatformEditCat || '—';
+      const keys = [...pendingCategoryPlatformSites].sort();
+      document.getElementById('categoryPlatformConfirmLead').textContent =
+        `确认保存「${cat}」的合规平台站点？与政策站点无关，将用于审申报带出。`;
+      document.getElementById('categoryPlatformConfirmList').innerHTML = keys.length
+        ? keys.map(k => `<div>${formatLabel(k).replace(/</g, '&lt;')}</div>`).join('')
+        : '<div>未选择任何站点（将清空该分类的合规平台站点）</div>';
+      document.getElementById('categoryPlatformConfirmModal')?.classList.add('show');
+    }
+    function closeCategoryPlatformConfirm(){
+      document.getElementById('categoryPlatformConfirmModal')?.classList.remove('show');
+    }
+    function saveCategoryPlatformSites(){
+      if (!categoryPlatformEditCat) return;
+      CATEGORY_PLATFORM_SITES[categoryPlatformEditCat] = new Set(pendingCategoryPlatformSites || []);
+      pendingCategoryPlatformSites = null;
+      closeCategoryPlatformConfirm();
+      closePlatformModal();
+      renderPolicyTable();
+      showToast(`已保存「${categoryPlatformEditCat}」的合规平台站点`);
+    }
     document.getElementById('confirmPlatformModal')?.addEventListener('click', () => {
       if (modalTarget === 'policy') {
         policySiteNames = new Set(
@@ -4765,9 +4806,8 @@
         auditSites = new Set(draftSites);
         renderAuditSitePicked();
       } else if (modalTarget === 'categoryPlatform') {
-        CATEGORY_PLATFORM_SITES[categoryPlatformEditCat] = new Set(draftSites);
-        renderPolicyTable();
-        showToast(`已保存「${categoryPlatformEditCat}」的合规平台站点`);
+        openCategoryPlatformConfirm();
+        return;
       } else {
         confirmedSites = rescanAllowedSiteKeys
           ? new Set([...draftSites].filter(k => rescanAllowedSiteKeys.has(k)))
@@ -4775,6 +4815,12 @@
         renderPlatformPicked();
       }
       closePlatformModal();
+    });
+    document.getElementById('closeCategoryPlatformConfirm')?.addEventListener('click', closeCategoryPlatformConfirm);
+    document.getElementById('cancelCategoryPlatformConfirm')?.addEventListener('click', closeCategoryPlatformConfirm);
+    document.getElementById('confirmCategoryPlatformConfirm')?.addEventListener('click', saveCategoryPlatformSites);
+    document.getElementById('categoryPlatformConfirmModal')?.addEventListener('click', e => {
+      if (e.target.id === 'categoryPlatformConfirmModal') closeCategoryPlatformConfirm();
     });
     document.getElementById('platformModal')?.addEventListener('click', e => {
       if (e.target.id === 'platformModal') closePlatformModal();
