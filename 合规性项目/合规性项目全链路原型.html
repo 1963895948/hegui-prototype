@@ -3916,6 +3916,19 @@
       if (!p.createdBy) p.createdBy = '林佳丽';
       if (!p.updatedBy) p.updatedBy = '张三';
     });
+    /** 合规分类 → 合规平台站点（平台|站点），与政策站点无关，供申报带出 */
+    const CATEGORY_PLATFORM_SITES = {
+      '儿童玩具': new Set(['亚马逊|美国','亚马逊|加拿大','Ebay|美国','Ebay|英国']),
+      '儿童睡衣': new Set(['亚马逊|美国','亚马逊|英国']),
+      '无线射频设备': new Set(['亚马逊|美国','亚马逊|加拿大','亚马逊|德国','Tiktok|美国']),
+      '不明磁性': new Set(['亚马逊|美国'])
+    };
+    let categoryPlatformEditCat = '';
+    function getCategoryPlatformKeys(category){
+      if (!category) return new Set();
+      if (!CATEGORY_PLATFORM_SITES[category]) CATEGORY_PLATFORM_SITES[category] = new Set();
+      return CATEGORY_PLATFORM_SITES[category];
+    }
     // 内容审核与站点审核分离：POLICY_BODIES 仅存「相同内容」的学习状态；站点行只存站点 status。
     const POLICY_BODIES = {};
     function normContent(s){
@@ -4172,12 +4185,24 @@
     }
     function compliancePlatformSitesHtml(g){
       const cat = g.category.replace(/"/g, '&quot;');
-      const map = groupRowsByPlatform(g.rows || []);
-      const chips = [];
-      map.forEach((rows, plat) => {
-        chips.push(siteSummaryChip(cat, plat, rows, { withPlatform: true }));
+      const keys = [...getCategoryPlatformKeys(g.category)];
+      if (!keys.length) {
+        return `<span class="link policy-plat-cfg-chip" data-category="${cat}" title="点击配置合规平台站点">未配置，点击添加</span>`;
+      }
+      const byPlat = new Map();
+      keys.forEach(k => {
+        const { platform, site } = parseKey(k);
+        if (!byPlat.has(platform)) byPlat.set(platform, []);
+        byPlat.get(platform).push(site);
       });
-      return `<div class="chip-row">${chips.join('') || '—'}</div>`;
+      const chips = [];
+      byPlat.forEach((sites, plat) => {
+        const platText = (plat || '').replace(/</g, '&lt;');
+        const names = sites.map(s => String(s).replace(/</g, '&lt;'));
+        const label = names.length > 2 ? `${names.length} 个站点` : names.join('、');
+        chips.push(`<span class="policy-site-tag policy-plat-cfg-chip" data-category="${cat}" title="点击编辑合规平台站点"><span class="site-name">${platText}：${label}</span></span>`);
+      });
+      return `<div class="chip-row">${chips.join('')}</div>`;
     }
     function categoryUniqueContents(rows){
       const seen = new Set();
@@ -4312,7 +4337,9 @@
       { id: 'shopee', name: 'SHOPEE', sites: ['巴西','墨西哥','智利','台湾','波兰','泰国','哥伦比亚','法国','菲律宾','西班牙','印度尼西亚','马来西亚','新加坡','越南'] },
       { id: 'onbuy', name: 'OnBuy', sites: ['波兰','瑞士','荷兰','葡萄牙','希腊','英国','丹麦','法国','捷克','瑞典','匈牙利','奥地利','芬兰','罗马尼亚','斯洛伐克','意大利','德国','比利时','挪威','西班牙','爱尔兰'] },
       { id: 'tiktok', name: 'Tiktok', sites: ['菲律宾','美国','西班牙','越南','英国','法国','马来西亚','墨西哥','意大利','新加坡','德国'] },
-      { id: 'mercadolibre', name: 'Mercadolibre国际', sites: ['巴西','阿根廷','墨西哥','哥伦比亚','智利','秘鲁'] }
+      { id: 'mercadolibre', name: 'Mercadolibre国际', sites: ['巴西','阿根廷','墨西哥','哥伦比亚','智利','秘鲁'] },
+      { id: 'walmart', name: 'Walmart', sites: ['美国','加拿大','墨西哥','智利'] },
+      { id: 'noon', name: 'Noon', sites: ['阿联酋','沙特阿拉伯'] }
     ];
     const AMAZON_EU_UK = ['英国','德国','法国','意大利','西班牙','荷兰','波兰','瑞典','比利时','爱尔兰'];
     const AMAZON_EU = ['德国','法国','意大利','西班牙','荷兰','波兰','瑞典','比利时'];
@@ -4517,7 +4544,7 @@
       if (!on) showToast('请至少勾选一个回扫站点');
     });
     function platformsForModal(){
-      // 政策管理、检测提交、创建回扫：本期仅亚马逊；审核合规站点保留多平台
+      // 合规平台站点、审核：多平台；政策站点/检测/回扫：本期仅亚马逊
       if (modalTarget === 'policy' || modalTarget === 'detect' || modalTarget === 'rescan') {
         return PLATFORM_SITES.filter(p => p.id === 'amazon');
       }
@@ -4577,6 +4604,11 @@
       } else if (modalTarget === 'audit') {
         el.textContent = auditSites.size
           ? [...auditSites].sort().map(formatLabel).join('、')
+          : '—';
+      } else if (modalTarget === 'categoryPlatform') {
+        const cur = getCategoryPlatformKeys(categoryPlatformEditCat);
+        el.textContent = cur.size
+          ? [...cur].sort().map(formatLabel).join('、')
           : '—';
       } else {
         el.textContent = confirmedSites.size
@@ -4689,6 +4721,9 @@
       } else if (target === 'audit') {
         draftSites = new Set(auditSites);
         document.getElementById('platformModalTitle').textContent = '快速关联';
+      } else if (target === 'categoryPlatform') {
+        draftSites = new Set(getCategoryPlatformKeys(categoryPlatformEditCat));
+        document.getElementById('platformModalTitle').textContent = `配置合规平台站点 — ${categoryPlatformEditCat || ''}`;
       } else {
         const policy = getSelectedRescanPolicy();
         if (!policy) {
@@ -4729,6 +4764,10 @@
       } else if (modalTarget === 'audit') {
         auditSites = new Set(draftSites);
         renderAuditSitePicked();
+      } else if (modalTarget === 'categoryPlatform') {
+        CATEGORY_PLATFORM_SITES[categoryPlatformEditCat] = new Set(draftSites);
+        renderPolicyTable();
+        showToast(`已保存「${categoryPlatformEditCat}」的合规平台站点`);
       } else {
         confirmedSites = rescanAllowedSiteKeys
           ? new Set([...draftSites].filter(k => rescanAllowedSiteKeys.has(k)))
@@ -8613,6 +8652,16 @@
     });
 
     document.getElementById('policyTableBody')?.addEventListener('click', e => {
+      const platCfg = e.target.closest('.policy-plat-cfg-chip');
+      if (platCfg) {
+        e.preventDefault();
+        hidePolicySiteHover();
+        const category = platCfg.getAttribute('data-category');
+        if (!category) return;
+        categoryPlatformEditCat = category;
+        openPlatformModal('categoryPlatform');
+        return;
+      }
       const pop = e.target.closest('.policy-sites-pop');
       if (pop) {
         e.preventDefault();
