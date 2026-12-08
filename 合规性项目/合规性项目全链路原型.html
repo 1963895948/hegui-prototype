@@ -3912,6 +3912,10 @@
         certs: ['FCC'], content: '历史 FCC 要求（已停用）', standard: '47 CFR Part 15', tic: '—', ticVerify: '否'
       }
     ];
+    POLICY_STORE.forEach(p => {
+      if (!p.createdBy) p.createdBy = '林佳丽';
+      if (!p.updatedBy) p.updatedBy = '张三';
+    });
     // 内容审核与站点审核分离：POLICY_BODIES 仅存「相同内容」的学习状态；站点行只存站点 status。
     const POLICY_BODIES = {};
     function normContent(s){
@@ -4071,7 +4075,9 @@
     function touchPolicyRow(p){
       if (!p) return;
       if (!p.createdAt) p.createdAt = nowPolicyTime();
+      if (!p.createdBy) p.createdBy = '当前用户';
       p.updatedAt = nowPolicyTime();
+      p.updatedBy = '当前用户';
     }
     function statusTagHtml(status, ratioText){
       const extra = ratioText ? ` ${ratioText}` : '';
@@ -4095,9 +4101,15 @@
       return categoryStatusInfo(rows).key;
     }
     function categoryTimes(rows){
-      const created = (rows || []).map(r => r.createdAt).filter(Boolean).sort()[0] || '—';
-      const updated = (rows || []).map(r => r.updatedAt).filter(Boolean).sort().reverse()[0] || '—';
-      return { created, updated };
+      const list = rows || [];
+      const createdRow = list.slice().sort((a, b) => String(a.createdAt || '').localeCompare(String(b.createdAt || '')))[0];
+      const updatedRow = list.slice().sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')))[0];
+      return {
+        created: createdRow?.createdAt || '—',
+        updated: updatedRow?.updatedAt || '—',
+        createdBy: createdRow?.createdBy || '—',
+        updatedBy: updatedRow?.updatedBy || '—'
+      };
     }
     function policyOpsHtml(g){
       const cat = g.category.replace(/"/g, '&quot;');
@@ -4215,6 +4227,8 @@
             <td class="policy-time">
               <div><span class="t-lab">创建:</span>${(times.created || '—').replace(/</g, '&lt;')}</div>
               <div><span class="t-lab">更新:</span>${(times.updated || '—').replace(/</g, '&lt;')}</div>
+              <div>${(times.createdBy || '—').replace(/</g, '&lt;')}(创建人)</div>
+              <div>${(times.updatedBy || '—').replace(/</g, '&lt;')}(更新人)</div>
             </td>
             <td>${policyOpsHtml(g)}</td>
           </tr>`;
@@ -7399,6 +7413,8 @@
             learned: true,
             createdAt: tsStr,
             updatedAt: tsStr,
+            createdBy: '当前用户',
+            updatedBy: '当前用户',
             crawlUrl: item.crawlUrl,
             certs: item.certs.slice(),
             content: item.content,
@@ -7514,6 +7530,8 @@
           learned: false,
           createdAt: tsStr,
           updatedAt: tsStr,
+          createdBy: '当前用户',
+          updatedBy: '当前用户',
           crawlUrl: r.crawlUrl.trim(),
           certs,
           content,
@@ -7977,7 +7995,11 @@
         ...src,
         id: 'policy_' + Date.now() + '_' + Math.random().toString(36).slice(2, 9),
         category: targetCategory,
-        certs: Array.isArray(src.certs) ? src.certs.slice() : src.certs
+        certs: Array.isArray(src.certs) ? src.certs.slice() : src.certs,
+        createdAt: '',
+        createdBy: '',
+        updatedAt: '',
+        updatedBy: ''
       };
       touchPolicyRow(copy);
       return copy;
