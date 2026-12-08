@@ -4185,11 +4185,11 @@
       const contents = categoryUniqueContents(g.rows);
       const meta = `<div class="policy-content-meta">已配 ${total} 站<em>·</em>启用 ${enabled} 站${contents.length > 1 ? `<em>·</em>${contents.length} 种文案` : ''}</div>`;
       if (!contents.length) {
-        return `<div class="policy-view-btn" data-category="${cat}" style="cursor:pointer">${meta}<span style="color:var(--sub)">暂无政策正文</span></div>`;
+        return `<div class="policy-content-edit-btn" data-category="${cat}" style="cursor:pointer" title="点击编辑第一个站点的政策内容">${meta}<span style="color:var(--sub)">暂无政策正文</span></div>`;
       }
       const preview = contents[0].replace(/</g, '&lt;');
-      return `<div class="policy-view-btn" data-category="${cat}" style="cursor:pointer">
-        ${meta}<div class="policy-content-preview" title="${preview}">${preview}</div>
+      return `<div class="policy-content-edit-btn" data-category="${cat}" style="cursor:pointer" title="点击编辑第一个站点的政策内容">
+        ${meta}<div class="policy-content-preview">${preview}</div>
       </div>`;
     }
     function renderPolicyTable(){
@@ -8595,6 +8595,16 @@
       if (pop) {
         e.preventDefault();
         openPolicySitesModal(pop.getAttribute('data-category'));
+        return;
+      }
+      const editBtn = e.target.closest('.policy-content-edit-btn');
+      if (editBtn) {
+        hidePolicySiteHover();
+        const category = editBtn.getAttribute('data-category');
+        if (!category) return;
+        const first = sitesOfCategory(category)[0];
+        if (!first) { showToast('该分类下暂无站点'); return; }
+        openPdEditSiteModal(first);
         return;
       }
       const btn = e.target.closest('.policy-view-btn');
