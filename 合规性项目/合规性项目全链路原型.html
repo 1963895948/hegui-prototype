@@ -2427,6 +2427,14 @@
                 <label>所需认证</label>
                 <input class="input" id="policyCertSearch" placeholder="输入认证名称" />
               </div>
+              <div class="filter-item">
+                <label>是否需要TIC</label>
+                <select class="sel" id="policyTicFilter">
+                  <option value="">全部</option>
+                  <option value="是">是</option>
+                  <option value="否">否</option>
+                </select>
+              </div>
               <div class="filter-actions">
                 <button type="button" class="btn pri" id="policySearchBtn">搜 索</button>
                 <button type="button" class="btn" id="policyResetBtn">重 置</button>
@@ -2445,6 +2453,7 @@
                 <thead>
                   <tr>
                     <th>合规分类</th>
+                    <th>政策站点</th>
                     <th>合规平台站点</th>
                     <th>所需认证汇总</th>
                     <th>政策内容</th>
@@ -4100,6 +4109,7 @@
       const status = document.getElementById('policyStatusFilter')?.value || '';
       const kw = (document.getElementById('policyCategorySearch')?.value || '').trim().toLowerCase();
       const certKw = (document.getElementById('policyCertSearch')?.value || '').trim().toUpperCase();
+      const ticNeed = document.getElementById('policyTicFilter')?.value || '';
       const map = new Map();
       POLICY_STORE.forEach(p => {
         if (kw && !p.category.toLowerCase().includes(kw)) return;
@@ -4113,6 +4123,9 @@
         if (policyFilterSites.size && !rows.some(r => policyFilterSites.has(r.site))) return;
         const info = categoryStatusInfo(rows);
         if (status && info.key !== status) return;
+        const anyTicYes = rows.some(r => (r.ticVerify || '') === '是');
+        if (ticNeed === '是' && !anyTicYes) return;
+        if (ticNeed === '否' && anyTicYes) return;
         groups.push({ category, rows, status: info.key, statusInfo: info, times: categoryTimes(rows) });
       });
       return groups;
@@ -4128,7 +4141,7 @@
     }
     function platformSitesHtml(g){
       const cat = g.category.replace(/"/g, '&quot;');
-      // 与测试服一致：每个站点一个蓝色 tag「站点名 + 启用 x/1」
+      // 政策站点：只展示站名 + 启用 x/1
       const parts = (g.rows || []).map(row => {
         const platEsc = (row.platform || '亚马逊').replace(/"/g, '&quot;');
         const site = (row.site || '').replace(/</g, '&lt;');
@@ -4136,6 +4149,22 @@
         return `<span class="policy-site-tag policy-sites-pop" data-category="${cat}" data-platform="${platEsc}" data-site="${site}"><span class="site-name">${site}</span><span class="site-ratio">启用 ${on}/1</span></span>`;
       });
       return `<div class="chip-row">${parts.join('') || '—'}</div>`;
+    }
+    function compliancePlatformSitesHtml(g){
+      const cat = g.category.replace(/"/g, '&quot;');
+      const map = groupRowsByPlatform(g.rows || []);
+      const blocks = [];
+      map.forEach((rows, plat) => {
+        const platEsc = (plat || '亚马逊').replace(/"/g, '&quot;');
+        const platText = (plat || '亚马逊').replace(/</g, '&lt;');
+        const tags = rows.map(row => {
+          const site = (row.site || '').replace(/</g, '&lt;');
+          const on = row.status !== '已停用' ? 1 : 0;
+          return `<span class="policy-site-tag policy-sites-pop" data-category="${cat}" data-platform="${platEsc}" data-site="${site}"><span class="site-name">${platText}：${site}</span><span class="site-ratio">启用 ${on}/1</span></span>`;
+        });
+        blocks.push(`<div class="chip-row">${tags.join('')}</div>`);
+      });
+      return blocks.join('') || '—';
     }
     function categoryUniqueContents(rows){
       const seen = new Set();
@@ -4167,7 +4196,7 @@
       if (!tbody) return;
       const groups = getCategoryGroups();
       if (!groups.length) {
-        tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:var(--sub);padding:28px">暂无匹配政策</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;color:var(--sub);padding:28px">暂无匹配政策</td></tr>`;
       } else {
         tbody.innerHTML = groups.map(g => {
           const cat = g.category.replace(/"/g, '&quot;');
@@ -4178,6 +4207,7 @@
           return `<tr data-category="${cat}">
             <td class="policy-cat-name">${g.category.replace(/</g, '&lt;')}</td>
             <td>${platformSitesHtml(g)}</td>
+            <td>${compliancePlatformSitesHtml(g)}</td>
             <td><div class="chip-row">${certs}</div></td>
             <td>${policyContentCellHtml(g)}</td>
             <td>${statusTagHtml(info.key, ratio ? `(${ratio})` : '')}</td>
@@ -5043,9 +5073,11 @@
       const st = document.getElementById('policyStatusFilter');
       const kw = document.getElementById('policyCategorySearch');
       const certInput = document.getElementById('policyCertSearch');
+      const tic = document.getElementById('policyTicFilter');
       if (st) st.value = '';
       if (kw) kw.value = '';
       if (certInput) certInput.value = '';
+      if (tic) tic.value = '';
       policyFilterSites.clear();
       updatePolicySiteFilterLabel();
       renderPolicyTable();
@@ -5058,6 +5090,7 @@
       if (e.key === 'Enter') renderPolicyTable();
     });
     document.getElementById('policyStatusFilter')?.addEventListener('change', renderPolicyTable);
+    document.getElementById('policyTicFilter')?.addEventListener('change', renderPolicyTable);
     document.getElementById('policySaveShortcutBtn')?.addEventListener('click', () => showToast('已保存当前筛选为快捷键（原型示意）'));
     document.getElementById('policyColSettingBtn')?.addEventListener('click', () => showToast('列设置（原型示意）'));
 
