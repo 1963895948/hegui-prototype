@@ -4270,8 +4270,8 @@
             <td class="policy-time">
               <div><span class="t-lab">创建:</span>${(times.created || '—').replace(/</g, '&lt;')}</div>
               <div><span class="t-lab">更新:</span>${(times.updated || '—').replace(/</g, '&lt;')}</div>
-              <div>${(times.createdBy || '—').replace(/</g, '&lt;')}(创建人)</div>
-              <div>${(times.updatedBy || '—').replace(/</g, '&lt;')}(更新人)</div>
+              <div><span class="t-lab">创建人:</span>${(times.createdBy || '—').replace(/</g, '&lt;')}</div>
+              <div><span class="t-lab">更新人:</span>${(times.updatedBy || '—').replace(/</g, '&lt;')}</div>
             </td>
             <td>${policyOpsHtml(g)}</td>
           </tr>`;
