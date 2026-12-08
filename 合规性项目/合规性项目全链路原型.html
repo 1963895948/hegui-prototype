@@ -4782,10 +4782,38 @@
     function closeCategoryPlatformConfirm(){
       document.getElementById('categoryPlatformConfirmModal')?.classList.remove('show');
     }
+    function platformSiteListText(set){
+      return [...(set || [])].sort((a, b) => String(a).localeCompare(String(b), 'zh'))
+        .map(k => formatLabel(k)).join('、');
+    }
+    const CATEGORY_PLATFORM_LOGS = Object.create(null);
+    function pushCategoryPlatformLog(category, detail, user){
+      if (!category) return;
+      if (!CATEGORY_PLATFORM_LOGS[category]) CATEGORY_PLATFORM_LOGS[category] = [];
+      CATEGORY_PLATFORM_LOGS[category].unshift({
+        time: fmtLogTime(new Date()),
+        user: user || '当前用户',
+        detail: detail || '—'
+      });
+    }
     function saveCategoryPlatformSites(){
       if (!categoryPlatformEditCat) return;
-      CATEGORY_PLATFORM_SITES[categoryPlatformEditCat] = new Set(pendingCategoryPlatformSites || []);
+      const oldText = platformSiteListText(getCategoryPlatformKeys(categoryPlatformEditCat));
+      const next = new Set(pendingCategoryPlatformSites || []);
+      const newText = platformSiteListText(next);
+      if (oldText === newText) {
+        pendingCategoryPlatformSites = null;
+        closeCategoryPlatformConfirm();
+        showToast('合规平台站点无变化，未写日志');
+        return;
+      }
+      CATEGORY_PLATFORM_SITES[categoryPlatformEditCat] = next;
       pendingCategoryPlatformSites = null;
+      pushCategoryPlatformLog(
+        categoryPlatformEditCat,
+        `合规平台站点由【${oldText}】修改为${newText || '—'}`,
+        '当前用户'
+      );
       closeCategoryPlatformConfirm();
       closePlatformModal();
       renderPolicyTable();
@@ -7955,7 +7983,9 @@
       if (!modal || !tbody) return;
       seedPolicyLogs(p);
       title.textContent = `操作日志 — 亚马逊：${p.site}`;
-      const logs = POLICY_LOGS[policyLogKey(p)] || [];
+      const siteLogs = POLICY_LOGS[policyLogKey(p)] || [];
+      const catLogs = CATEGORY_PLATFORM_LOGS[p.category] || [];
+      const logs = [...siteLogs, ...catLogs];
       const esc = s => (s||'').replace(/</g,'&lt;');
       tbody.innerHTML = logs.length
         ? logs.map(l => {
